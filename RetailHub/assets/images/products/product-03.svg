@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 360" width="480" height="360">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#133454"/>
+      <stop offset="100%" stop-color="#0f2942"/>
+    </linearGradient>
+  </defs>
+  <rect width="480" height="360" fill="url(#bg)"/>
+  <circle cx="410" cy="56" r="78" fill="#ffffff" opacity="0.06"/>
+  <circle cx="64" cy="306" r="90" fill="#f97316" opacity="0.09"/>
+  <rect x="192" y="96" width="96" height="128" rx="16" fill="#ffffff" stroke="#f97316" stroke-width="5"/><rect x="218" y="84" width="44" height="12" rx="4" fill="#f97316"/><path d="M246 124 l-22 34 h18 l-8 32 l26-38 h-18 z" fill="#f97316"/>
+  <rect x="24" y="254" width="432" height="82" rx="14" fill="#ffffff" opacity="0.96"/>
+  <text x="44" y="284" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="13" font-weight="700" fill="#f97316" letter-spacing="0.8">Electronics</text>
+  <text x="44" y="314" font-family="Plus Jakarta Sans, Segoe UI, Arial, sans-serif" font-size="20" font-weight="700" fill="#0f2942">VoltMax 20000mAh Bank</text>
+</svg>
