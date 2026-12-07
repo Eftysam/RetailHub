@@ -20,9 +20,13 @@ $old = [
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     requireValidCsrf('register.php');
 
-    $name            = trim($_POST['name'] ?? '');
-    $email           = trim(strtolower($_POST['email'] ?? ''));
-    $phone           = trim($_POST['phone'] ?? '');
+    $nameCheck  = validatePersonName($_POST['name'] ?? '', 'Full name');
+    $emailCheck = validateEmailAddress($_POST['email'] ?? '');
+    $phoneCheck = validatePhoneNumber($_POST['phone'] ?? '');
+
+    $name            = $nameCheck['value'];
+    $email           = $emailCheck['value'];
+    $phone           = $phoneCheck['value'];
     $address         = trim($_POST['address'] ?? '');
     $password        = $_POST['password'] ?? '';
     $confirmPassword = $_POST['confirm_password'] ?? '';
@@ -30,16 +34,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $old = compact('name', 'email', 'phone', 'address');
 
     // Server-side validation
-    if ($name === '' || mb_strlen($name) < 2 || mb_strlen($name) > 100) {
-        $errors['name'] = 'Full name must be between 2 and 100 characters.';
+    if (!$nameCheck['ok']) {
+        $errors['name'] = $nameCheck['error'];
     }
 
-    if ($email === '' || !filter_var($email, FILTER_VALIDATE_EMAIL)) {
-        $errors['email'] = 'Please enter a valid email address.';
+    if (!$emailCheck['ok']) {
+        $errors['email'] = $emailCheck['error'];
     }
 
-    if ($phone === '' || !preg_match('/^[0-9+\-\s()]{7,20}$/', $phone)) {
-        $errors['phone'] = 'Please enter a valid phone number (7–20 digits/characters).';
+    if (!$phoneCheck['ok']) {
+        $errors['phone'] = $phoneCheck['error'];
     }
 
     if ($address === '' || mb_strlen($address) < 8) {

@@ -42,6 +42,11 @@ function getDBConnection(): PDO
         $pdo = new PDO($dsn, DB_USER, DB_PASS, $options);
     } catch (PDOException $e) {
         http_response_code(500);
+        if (defined('JSON_API_REQUEST') && JSON_API_REQUEST) {
+            header('Content-Type: application/json; charset=UTF-8');
+            echo json_encode(['success' => false, 'error' => 'Database connection unavailable. Please try again shortly.']);
+            exit;
+        }
         exit(
             '<div style="font-family:system-ui,sans-serif;max-width:620px;margin:60px auto;padding:24px;border:1px solid #e2e8f0;border-radius:12px;background:#fff;">' .
             '<h2 style="margin-top:0;color:#0f2942;">Database Connection Error</h2>' .

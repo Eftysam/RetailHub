@@ -31,16 +31,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $action = $_POST['action'] ?? '';
 
     if ($action === 'update_profile') {
-        $name    = trim($_POST['name'] ?? '');
-        $phone   = trim($_POST['phone'] ?? '');
+        $nameCheck  = validatePersonName($_POST['name'] ?? '', 'Full name');
+        $phoneCheck = validatePhoneNumber($_POST['phone'] ?? '');
+
+        $name    = $nameCheck['value'];
+        $phone   = $phoneCheck['value'];
         $address = trim($_POST['address'] ?? '');
 
-        if ($name === '' || mb_strlen($name) < 2 || mb_strlen($name) > 100) {
-            $profileErrors['name'] = 'Full name must be between 2 and 100 characters.';
+        if (!$nameCheck['ok']) {
+            $profileErrors['name'] = $nameCheck['error'];
         }
 
-        if ($phone === '' || !preg_match('/^[0-9+\-\s()]{7,20}$/', $phone)) {
-            $profileErrors['phone'] = 'Please enter a valid phone number.';
+        if (!$phoneCheck['ok']) {
+            $profileErrors['phone'] = $phoneCheck['error'];
         }
 
         if ($address === '' || mb_strlen($address) < 8) {

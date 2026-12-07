@@ -134,16 +134,19 @@ $form = [
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     requireValidCsrf('checkout.php');
 
-    $form['customer_name']    = trim($_POST['customer_name'] ?? '');
-    $form['phone']            = trim($_POST['phone'] ?? '');
+    $nameCheck  = validatePersonName($_POST['customer_name'] ?? '', 'Recipient name');
+    $phoneCheck = validatePhoneNumber($_POST['phone'] ?? '');
+
+    $form['customer_name']    = $nameCheck['value'];
+    $form['phone']            = $phoneCheck['value'];
     $form['delivery_address'] = trim($_POST['delivery_address'] ?? '');
 
-    if ($form['customer_name'] === '' || mb_strlen($form['customer_name']) < 2 || mb_strlen($form['customer_name']) > 100) {
-        $errors['customer_name'] = 'Recipient name must be between 2 and 100 characters.';
+    if (!$nameCheck['ok']) {
+        $errors['customer_name'] = $nameCheck['error'];
     }
 
-    if ($form['phone'] === '' || !preg_match('/^[0-9+\-\s()]{7,20}$/', $form['phone'])) {
-        $errors['phone'] = 'Please enter a valid contact phone number.';
+    if (!$phoneCheck['ok']) {
+        $errors['phone'] = $phoneCheck['error'];
     }
 
     if ($form['delivery_address'] === '' || mb_strlen($form['delivery_address']) < 8) {

@@ -39,7 +39,7 @@ function isCustomer(): bool
 }
 
 /**
- * Log a user in securely by regenerating the session ID.
+ * Log a user in securely by regenerating the session ID and initializing activity tracking.
  */
 function loginUser(array $user): void
 {
@@ -50,6 +50,132 @@ function loginUser(array $user): void
         'email'   => $user['email'],
         'role'    => $user['role'],
     ];
+    $_SESSION['last_activity'] = time();
+}
+
+/**
+ * Check whether an authenticated session has exceeded the idle timeout.
+ */
+function isSessionTimedOut(?int $now = null, int $timeout = SESSION_IDLE_TIMEOUT): bool
+{
+    if (!isLoggedIn()) {
+        return false;
+    }
+
+    $currentTime = $now ?? time();
+    if (!isset($_SESSION['last_activity'])) {
+        return false;
+    }
+
+    return ($currentTime - (int) $_SESSION['last_activity']) > $timeout;
+}
+
+/**
+ * Enforce idle session timeout on authenticated requests and refresh activity timestamp.
+ */
+function enforceSessionIdleTimeout(int $timeout = SESSION_IDLE_TIMEOUT): void
+{
+    if (!isLoggedIn()) {
+        return;
+    }
+
+    $now = time();
+    if (isSessionTimedOut($now, $timeout)) {
+        logoutUser();
+
+        // Start a clean fresh session to pass the timeout notice to login.php
+        if (session_status() === PHP_SESSION_NONE) {
+            session_start();
+        }
+        session_regenerate_id(true);
+        setFlash('warning', 'Your session expired after 30 minutes of inactivity. Please sign in again.');
+        redirect('login.php');
+    }
+
+    $_SESSION['last_activity'] = $now;
+}
+
+/**
+ * Check whether login attempts are currently in cooldown.
+ *
+ * @return array{locked: bool, remaining_seconds: int}
+ */
+function getLoginRateLimitStatus(?int $now = null): array
+{
+    $currentTime = $now ?? time();
+    $rate = $_SESSION['login_rate'] ?? ['failures' => [], 'locked_until' => 0];
+
+    $lockedUntil = (int) ($rate['locked_until'] ?? 0);
+    if ($lockedUntil > $currentTime) {
+        return [
+            'locked'            => true,
+            'remaining_seconds' => $lockedUntil - $currentTime,
+        ];
+    }
+
+    // Prune expired failures outside the 15-minute sliding window
+    $cutoff   = $currentTime - LOGIN_WINDOW_SECONDS;
+    $failures = array_values(array_filter(
+        $rate['failures'] ?? [],
+        static fn ($ts) => (int) $ts > $cutoff
+    ));
+
+    $_SESSION['login_rate'] = [
+        'failures'     => $failures,
+        'locked_until' => 0,
+    ];
+
+    return [
+        'locked'            => false,
+        'remaining_seconds' => 0,
+    ];
+}
+
+/**
+ * Record a failed login attempt and activate cooldown once the limit is reached.
+ *
+ * @return array{locked: bool, remaining_attempts: int, remaining_seconds: int}
+ */
+function recordFailedLoginAttempt(?int $now = null): array
+{
+    $currentTime = $now ?? time();
+    getLoginRateLimitStatus($currentTime); // Ensures stale entries are pruned
+
+    $failures   = $_SESSION['login_rate']['failures'] ?? [];
+    $failures[] = $currentTime;
+
+    if (count($failures) >= LOGIN_MAX_ATTEMPTS) {
+        $lockedUntil = $currentTime + LOGIN_COOLDOWN_SECONDS;
+        $_SESSION['login_rate'] = [
+            'failures'     => $failures,
+            'locked_until' => $lockedUntil,
+        ];
+
+        return [
+            'locked'             => true,
+            'remaining_attempts' => 0,
+            'remaining_seconds'  => LOGIN_COOLDOWN_SECONDS,
+        ];
+    }
+
+    $_SESSION['login_rate'] = [
+        'failures'     => $failures,
+        'locked_until' => 0,
+    ];
+
+    return [
+        'locked'             => false,
+        'remaining_attempts' => LOGIN_MAX_ATTEMPTS - count($failures),
+        'remaining_seconds'  => 0,
+    ];
+}
+
+/**
+ * Clear failed login attempt history after a successful authentication.
+ */
+function clearLoginRateLimit(): void
+{
+    unset($_SESSION['login_rate']);
 }
 
 /**

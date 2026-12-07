@@ -518,6 +518,193 @@ function updateOrderStatusSafely(PDO $pdo, int $orderId, string $newStatus): arr
     }
 }
 
+/**
+ * Validate a person's name (supports Bengali and English letters, spaces, dots, hyphens, apostrophes).
+ *
+ * @return array{ok: bool, value: string, error: ?string}
+ */
+function validatePersonName(string $name, string $label = 'Full name'): array
+{
+    $cleaned = preg_replace('/\s+/u', ' ', trim($name)) ?? '';
+
+    if ($cleaned === '') {
+        return ['ok' => false, 'value' => $cleaned, 'error' => "{$label} is required."];
+    }
+
+    $len = mb_strlen($cleaned, 'UTF-8');
+    if ($len < 2 || $len > 100) {
+        return ['ok' => false, 'value' => $cleaned, 'error' => "{$label} must be between 2 and 100 characters."];
+    }
+
+    // Allow Unicode letters + combining marks (needed for Bengali vowel signs/diacritics), spaces, dots, apostrophes, hyphens
+    if (!preg_match('/^[\p{L}\p{M}\s.\'-]+$/u', $cleaned) || preg_match_all('/\p{L}/u', $cleaned) < 2) {
+        return [
+            'ok'    => false,
+            'value' => $cleaned,
+            'error' => "{$label} may only contain letters (English/Bengali), spaces, dots, hyphens, and apostrophes.",
+        ];
+    }
+
+    return ['ok' => true, 'value' => $cleaned, 'error' => null];
+}
+
+/**
+ * Validate and normalize an email address using trim() and filter_var().
+ *
+ * @return array{ok: bool, value: string, error: ?string}
+ */
+function validateEmailAddress(string $email): array
+{
+    $cleaned = trim(mb_strtolower($email, 'UTF-8'));
+
+    if ($cleaned === '' || mb_strlen($cleaned, 'UTF-8') > 150 || filter_var($cleaned, FILTER_VALIDATE_EMAIL) === false) {
+        return ['ok' => false, 'value' => $cleaned, 'error' => 'Please enter a valid email address.'];
+    }
+
+    return ['ok' => true, 'value' => $cleaned, 'error' => null];
+}
+
+/**
+ * Validate a phone number: permits common formatting (+, spaces, hyphens, parentheses)
+ * while requiring 7 to 15 actual digits (rejects punctuation-only values).
+ *
+ * @return array{ok: bool, value: string, error: ?string}
+ */
+function validatePhoneNumber(string $phone): array
+{
+    $cleaned = preg_replace('/\s+/', ' ', trim($phone)) ?? '';
+
+    if ($cleaned === '' || !preg_match('/^\+?[0-9\-\s()]{7,25}$/', $cleaned)) {
+        return [
+            'ok'    => false,
+            'value' => $cleaned,
+            'error' => 'Please enter a valid phone number (digits, spaces, +, -, parentheses only).',
+        ];
+    }
+
+    $digitsOnly = preg_replace('/\D+/', '', $cleaned) ?? '';
+    $digitCount = strlen($digitsOnly);
+
+    if ($digitCount < 7 || $digitCount > 15) {
+        return [
+            'ok'    => false,
+            'value' => $cleaned,
+            'error' => 'Phone number must contain between 7 and 15 actual digits.',
+        ];
+    }
+
+    return ['ok' => true, 'value' => $cleaned, 'error' => null];
+}
+
+/**
+ * Query active storefront products with search, category, stock, price range, sorting, and pagination.
+ * Shared by both SSR shop.php and JSON api/products.php to keep behavior consistent.
+ *
+ * @return array{products: array, total: int, page: int, per_page: int, total_pages: int}
+ */
+function fetchShopProducts(PDO $pdo, array $options = []): array
+{
+    $search       = trim((string) ($options['search'] ?? ''));
+    $categoryId   = max(0, (int) ($options['category'] ?? 0));
+    $availability = (string) ($options['availability'] ?? 'all');
+    $sort         = (string) ($options['sort'] ?? 'newest');
+    $minPrice     = isset($options['min_price']) && $options['min_price'] !== null ? (float) $options['min_price'] : null;
+    $maxPrice     = isset($options['max_price']) && $options['max_price'] !== null ? (float) $options['max_price'] : null;
+    $page         = max(1, (int) ($options['page'] ?? 1));
+    $perPage      = max(1, min(48, (int) ($options['per_page'] ?? 12)));
+
+    $where  = ["p.status = 'active'"];
+    $params = [];
+
+    if ($search !== '') {
+        $where[]  = '(p.product_name LIKE ? OR p.description LIKE ? OR c.category_name LIKE ?)';
+        $like     = '%' . $search . '%';
+        $params[] = $like;
+        $params[] = $like;
+        $params[] = $like;
+    }
+
+    if ($categoryId > 0) {
+        $where[]  = 'p.category_id = ?';
+        $params[] = $categoryId;
+    }
+
+    if ($availability === 'in_stock') {
+        $where[] = 'p.stock_quantity > 0';
+    } elseif ($availability === 'low_stock') {
+        $where[]  = 'p.stock_quantity > 0 AND p.stock_quantity <= ?';
+        $params[] = LOW_STOCK_THRESHOLD;
+    }
+
+    if ($minPrice !== null && $minPrice >= 0) {
+        $where[]  = 'p.price >= ?';
+        $params[] = $minPrice;
+    }
+
+    if ($maxPrice !== null && $maxPrice >= 0) {
+        $where[]  = 'p.price <= ?';
+        $params[] = $maxPrice;
+    }
+
+    $whereSql = implode(' AND ', $where);
+
+    $orderBy = match ($sort) {
+        'price_asc'  => 'p.price ASC, p.product_id DESC',
+        'price_desc' => 'p.price DESC, p.product_id DESC',
+        'name_asc'   => 'p.product_name ASC',
+        'popular'    => 'units_sold DESC, p.stock_quantity DESC, p.product_id DESC',
+        default      => 'p.created_at DESC, p.product_id DESC',
+    };
+
+    $countSql = "SELECT COUNT(*)
+                 FROM products p
+                 INNER JOIN categories c ON c.category_id = p.category_id
+                 WHERE {$whereSql}";
+    $countStmt = $pdo->prepare($countSql);
+    $countStmt->execute($params);
+    $totalProducts = (int) $countStmt->fetchColumn();
+
+    $totalPages = max(1, (int) ceil($totalProducts / $perPage));
+    if ($page > $totalPages) {
+        $page = $totalPages;
+    }
+    $offset = ($page - 1) * $perPage;
+
+    $productSql = "SELECT p.product_id, p.category_id, p.product_name, p.description,
+                          p.price, p.stock_quantity, p.image, p.created_at,
+                          c.category_name, COALESCE(sales.units_sold, 0) AS units_sold
+                   FROM products p
+                   INNER JOIN categories c ON c.category_id = p.category_id
+                   LEFT JOIN (
+                       SELECT oi.product_id, SUM(oi.quantity) AS units_sold
+                       FROM order_items oi
+                       INNER JOIN orders o ON o.order_id = oi.order_id
+                       WHERE o.order_status <> 'Cancelled' AND oi.product_id IS NOT NULL
+                       GROUP BY oi.product_id
+                   ) sales ON sales.product_id = p.product_id
+                   WHERE {$whereSql}
+                   ORDER BY {$orderBy}
+                   LIMIT ? OFFSET ?";
+    $productStmt = $pdo->prepare($productSql);
+    $bindIdx = 1;
+    foreach ($params as $val) {
+        $productStmt->bindValue($bindIdx++, $val);
+    }
+    $productStmt->bindValue($bindIdx++, $perPage, PDO::PARAM_INT);
+    $productStmt->bindValue($bindIdx, $offset, PDO::PARAM_INT);
+    $productStmt->execute();
+
+    return [
+        'products'    => $productStmt->fetchAll(),
+        'total'       => $totalProducts,
+        'page'        => $page,
+        'per_page'    => $perPage,
+        'total_pages' => $totalPages,
+    ];
+}
+
+
+
 
 
 

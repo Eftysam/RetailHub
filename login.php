@@ -12,16 +12,26 @@ $pageTitle = 'Sign In';
 $errorMsg  = '';
 $emailOld  = '';
 
+$rateStatus = getLoginRateLimitStatus();
+if ($rateStatus['locked']) {
+    $waitMins = (int) ceil($rateStatus['remaining_seconds'] / 60);
+    $errorMsg = "Too many failed login attempts. Please wait {$waitMins} minute(s) before trying again.";
+}
+
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     requireValidCsrf('login.php');
 
-    $email    = trim(strtolower($_POST['email'] ?? ''));
-    $password = $_POST['password'] ?? '';
-    $emailOld = $email;
+    $emailCheck = validateEmailAddress($_POST['email'] ?? '');
+    $email      = $emailCheck['value'];
+    $password   = $_POST['password'] ?? '';
+    $emailOld   = $email;
 
-    if ($email === '' || $password === '') {
+    if ($rateStatus['locked']) {
+        $waitMins = (int) ceil($rateStatus['remaining_seconds'] / 60);
+        $errorMsg = "Too many failed login attempts. Please wait {$waitMins} minute(s) before trying again.";
+    } elseif ($email === '' || $password === '') {
         $errorMsg = 'Please enter both your email address and password.';
-    } elseif (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
+    } elseif (!$emailCheck['ok']) {
         $errorMsg = 'Please enter a valid email address.';
     } else {
         $stmt = $pdo->prepare(
@@ -34,7 +44,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $user = $stmt->fetch();
 
         if ($user && password_verify($password, $user['password'])) {
-            loginUser($user); // Regenerates session ID inside auth.php
+            clearLoginRateLimit();
+            loginUser($user); // Regenerates session ID and records last_activity
             setFlash('success', 'Welcome back, ' . $user['name'] . '!');
 
             if ($user['role'] === 'admin') {
@@ -42,7 +53,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
             redirect('index.php');
         } else {
-            $errorMsg = 'Invalid email address or password. Please check your credentials and try again.';
+            $attempt = recordFailedLoginAttempt();
+            if ($attempt['locked']) {
+                $waitMins = (int) ceil($attempt['remaining_seconds'] / 60);
+                $errorMsg = "Too many failed login attempts. Please wait {$waitMins} minute(s) before trying again.";
+            } else {
+                $errorMsg = 'Invalid email address or password. Please check your credentials and try again.';
+            }
         }
     }
 }
