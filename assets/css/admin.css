@@ -1,0 +1,81 @@
+/* ==========================================================================
+   RetailHub - Admin Dashboard Styles
+   ========================================================================== */
+
+.rh-admin-body {
+    background-color: #f1f5f9;
+}
+
+.rh-admin-sidebar {
+    width: 260px;
+    min-width: 260px;
+    min-height: 100vh;
+    background: linear-gradient(180deg, #0f2942 0%, #091b2d 100%);
+    position: sticky;
+    top: 0;
+    align-self: flex-start;
+}
+
+.rh-admin-link {
+    color: rgba(255, 255, 255, 0.78);
+    border-radius: 10px;
+    padding: 0.65rem 0.9rem;
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    font-weight: 500;
+    font-size: 0.94rem;
+    transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.rh-admin-link:hover {
+    background-color: rgba(255, 255, 255, 0.08);
+    color: #fff;
+}
+
+.rh-admin-link.active {
+    background-color: var(--rh-accent);
+    color: #fff;
+    font-weight: 600;
+    box-shadow: 0 6px 14px rgba(249, 115, 22, 0.25);
+}
+
+.rh-admin-topbar {
+    z-index: 1010;
+}
+
+.rh-stat-card {
+    background: #fff;
+    border: 1px solid var(--rh-border);
+    border-radius: 14px;
+    padding: 1.25rem;
+    transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+
+.rh-stat-card:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 10px 22px rgba(15, 41, 66, 0.06);
+}
+
+.rh-stat-icon {
+    width: 46px;
+    height: 46px;
+    border-radius: 12px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1.25rem;
+}
+
+.rh-table-card {
+    background: #fff;
+    border: 1px solid var(--rh-border);
+    border-radius: 14px;
+    overflow: hidden;
+}
+
+@media (max-width: 991.98px) {
+    .rh-admin-sidebar {
+        min-height: auto;
+    }
+}
